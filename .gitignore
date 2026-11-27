@@ -8,3 +8,20 @@ wheels/
 
 # Virtual environments
 .venv
+
+# Secrets
+.env
+
+# Downloaded videos and partial downloads
+videos/
+*.mp4
+*.mkv
+*.webm
+*.part
+*.part-Frag*
+*.ytdl
+
+# Generated subtitle files
+*.srt
+*.vtt
+*.ass

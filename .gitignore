@@ -26,3 +26,6 @@ generated/
 *.srt
 *.vtt
 *.ass
+
+# Reminder for human
+TODO.md

@@ -13,7 +13,8 @@ wheels/
 .env
 
 # Downloaded videos and partial downloads
-videos/
+downloaded/
+generated/
 *.mp4
 *.mkv
 *.webm

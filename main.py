@@ -1,31 +1,48 @@
 import argparse
+import os
 import shutil
 import sys
 from pathlib import Path
 
-import yt_dlp
-from faster_whisper import WhisperModel
+from dotenv import load_dotenv
 
-SENTENCE_END = tuple(".?!。？！…")
-CJK_LANGS = {"zh", "ja", "ko", "yue"}
+load_dotenv(Path(__file__).with_name(".env"))
+
+from subtitler.asr import DEFAULT_MODELS, get_transcriber
+from subtitler.srt import (
+    build_cues,
+    default_max_line,
+    guess_language,
+    read_srt,
+    write_srt,
+)
+from subtitler.translate import PROVIDERS, get_translator, translate_cues
 
 
 def parse_args():
     parser = argparse.ArgumentParser(
-        description="Download a video and generate a same-named SRT subtitle file with faster-whisper"
+        description="Download a video, generate same-named SRT subtitles, and optionally translate them"
     )
-    parser.add_argument("url", help="Video URL")
+    parser.add_argument(
+        "source",
+        help="Video URL, a local video/audio file, or an existing .srt file (translation only)",
+    )
     parser.add_argument(
         "-o", "--output-dir", default=".",
-        help="Directory for the video and subtitles (default: current directory; created if missing)",
+        help="Directory for downloaded videos (default: current directory; created if missing)",
     )
     parser.add_argument(
-        "-m", "--model", default="small",
-        help="Whisper model: tiny / base / small / medium / large-v3, etc. (default: small)",
+        "--asr", choices=list(DEFAULT_MODELS), default="local",
+        help="Transcription backend: local faster-whisper or Alibaba Cloud DashScope API (default: local)",
+    )
+    parser.add_argument(
+        "-m", "--model", default=None,
+        help="Transcription model (default: small for local, e.g. tiny / medium / large-v3; "
+             "fun-asr for dashscope)",
     )
     parser.add_argument(
         "-l", "--language", default=None,
-        help="Video language code, e.g. en, ja; auto-detected if omitted",
+        help="Source language code, e.g. en, ja; auto-detected if omitted",
     )
     parser.add_argument(
         "--max-line", type=int, default=None,
@@ -36,116 +53,145 @@ def parse_args():
         help="Number of fragments to download in parallel (default: 4); "
              "increase it for long m3u8 videos",
     )
+    parser.add_argument(
+        "--cookies", metavar="FILE", default=None,
+        help="Netscape-format cookies file, for videos that need a login (e.g. Bilibili 1080P+ / members-only)",
+    )
+    parser.add_argument(
+        "--cookies-from-browser", metavar="BROWSER", default=None,
+        help="Read cookies from a browser, e.g. firefox, edge, chrome",
+    )
+
+    tr = parser.add_argument_group("translation")
+    tr.add_argument(
+        "-t", "--translate", metavar="LANG", default=None,
+        help="Translate subtitles into this language, e.g. zh, ja, 'Simplified Chinese'; "
+             "writes <name>.<LANG>.srt",
+    )
+    tr.add_argument(
+        "--translator", choices=PROVIDERS, default="dashscope",
+        help="Translation provider (default: dashscope). openai also works with any "
+             "OpenAI-compatible endpoint via --translate-base-url",
+    )
+    tr.add_argument(
+        "--translate-model", default=None,
+        help="Translation model (default: qwen-plus for dashscope, claude-opus-5-5 for anthropic; "
+             "required for openai)",
+    )
+    tr.add_argument(
+        "--translate-base-url", default=os.environ.get("TRANSLATE_BASE_URL") or None,
+        help="Override the translator's API base URL (any provider), e.g. http://localhost:11434/v1 "
+             "for Ollama. Defaults to TRANSLATE_BASE_URL, then the provider preset "
+             "(OPENAI_BASE_URL / ANTHROPIC_BASE_URL are also honored by their SDKs)",
+    )
+    tr.add_argument(
+        "--translate-batch", type=int, default=40,
+        help="Subtitle cues per translation request (default: 40)",
+    )
     return parser.parse_args()
 
 
-def download(url: str, output_dir: Path, concurrent_fragments: int) -> Path:
+def download(url: str, output_dir: Path, concurrent_fragments: int,
+             cookies: str | None = None, cookies_from_browser: str | None = None) -> Path:
+    import yt_dlp
+
     opts = {
         "format": "bestvideo+bestaudio/best",
         "merge_output_format": "mkv",
         "paths": {"home": str(output_dir)},
         "outtmpl": "%(title).80s [%(id)s].%(ext)s",
         "concurrent_fragment_downloads": concurrent_fragments,
+        # B 站多 P 视频会被识别成合集：只下载链接里 ?p= 指定的那一 P（默认第 1 P）
+        "noplaylist": True,
     }
+    if cookies:
+        opts["cookiefile"] = cookies
+    if cookies_from_browser:
+        opts["cookiesfrombrowser"] = (cookies_from_browser,)
     with yt_dlp.YoutubeDL(opts) as ydl:
         info = ydl.extract_info(url, download=True)
+        if "entries" in info:  # 仍返回合集时取第一个条目
+            info = next(e for e in info["entries"] if e)
         return Path(info["requested_downloads"][0]["filepath"])
 
 
-def format_timestamp(seconds: float) -> str:
-    h, rem = divmod(seconds, 3600)
-    m, s = divmod(rem, 60)
-    return f"{int(h):02}:{int(m):02}:{s:06.3f}".replace(".", ",")
+def obtain_media(args) -> Path:
+    local = Path(args.source).expanduser()
+    if local.is_file():
+        return local.resolve()
+
+    import yt_dlp
+
+    output_dir = Path(args.output_dir).expanduser().resolve()
+    output_dir.mkdir(parents=True, exist_ok=True)
+    if shutil.which("ffmpeg") is None:
+        print("Warning: ffmpeg not found; HD video and audio may fail to merge. "
+              "Mac: brew install ffmpeg; Windows: winget install ffmpeg")
+    try:
+        video_path = download(args.source, output_dir, args.concurrent_fragments,
+                              args.cookies, args.cookies_from_browser)
+    except yt_dlp.utils.DownloadError as e:
+        print(f"Download failed: {e}")
+        sys.exit(1)
+    print(f"\nVideo saved: {video_path}")
+    return video_path
 
 
-def wrap(text: str, max_line: int, cjk: bool) -> str:
-    """超过一行长度时，在靠近中间的位置折成两行。"""
-    if len(text) <= max_line:
-        return text
-    mid = len(text) // 2
-    if cjk:
-        # 优先在中间附近的标点后折行，找不到就直接从中间切
-        for offset in range(0, mid):
-            for i in (mid + offset, mid - offset):
-                if 0 < i < len(text) and text[i - 1] in "，、,；;":
-                    return text[:i] + "\n" + text[i:]
-        return text[:mid] + "\n" + text[mid:]
-    spaces = [i for i, ch in enumerate(text) if ch == " "]
-    if not spaces:
-        return text
-    cut = min(spaces, key=lambda i: abs(i - mid))
-    return text[:cut] + "\n" + text[cut + 1:]
+def transcribe(media_path: Path, args):
+    transcriber = get_transcriber(args.asr, args.model)
+    transcript = transcriber.transcribe(media_path, args.language)
+    segments = transcript.segments
+    language = transcript.language or args.language
+    if language is None:  # 后端没给语种：先物化，用文本猜
+        segments = list(segments)
+        language = guess_language("".join(w.text for s in segments for w in s.words))
 
+    max_line = args.max_line or default_max_line(language)
+    srt_path = media_path.with_suffix(".srt")
+    cues = []
 
-def make_cue(words, max_line, cjk):
-    text = "".join(w.word for w in words).strip()
-    return words[0].start, words[-1].end, wrap(text, max_line, cjk)
+    def collect():
+        for cue in build_cues(segments, max_chars=max_line * 2):
+            cues.append(cue)
+            yield cue
 
-
-def build_cues(segments, language, max_line=None, max_duration=6.0, max_gap=1.0):
-    """把 Whisper 的长段落按词级时间戳重新切成适合屏幕显示的短字幕。"""
-    cjk = language in CJK_LANGS
-    max_line = max_line or (20 if cjk else 42)
-    max_chars = max_line * 2  # 每条字幕最多两行
-
-    for seg in segments:
-        words = []
-        for w in seg.words or []:
-            if words:
-                text_len = len("".join(x.word for x in words).strip() + w.word)
-                if (
-                    text_len > max_chars                         # 太长
-                    or w.end - words[0].start > max_duration     # 显示太久
-                    or w.start - words[-1].end > max_gap         # 中间有停顿
-                    or words[-1].word.strip().endswith(SENTENCE_END)  # 上一句已结束
-                ):
-                    yield make_cue(words, max_line, cjk)
-                    words = []
-            words.append(w)
-        if words:
-            yield make_cue(words, max_line, cjk)
-
-
-def transcribe(video_path: Path, model_name: str, language: str | None,
-               max_line: int | None) -> Path:
-    print(f"\nLoading model {model_name} ...")
-    model = WhisperModel(model_name, device="auto", compute_type="int8")
-
-    segments, info = model.transcribe(
-        str(video_path), language=language, vad_filter=True, word_timestamps=True
-    )
-    print(f"Detected language: {info.language} (confidence {info.language_probability:.2f})")
-    print("Transcribing ...")
-
-    srt_path = video_path.with_suffix(".srt")
-    with open(srt_path, "w", encoding="utf-8") as f:
-        cues = build_cues(segments, info.language, max_line)
-        for i, (start, end, text) in enumerate(cues, 1):
-            start_ts, end_ts = format_timestamp(start), format_timestamp(end)
-            f.write(f"{i}\n{start_ts} --> {end_ts}\n{text}\n\n")
-            print(f"[{start_ts} --> {end_ts}] {text.replace(chr(10), ' / ')}")
-    return srt_path
+    write_srt(collect(), srt_path, language, args.max_line)
+    print(f"\nSubtitles saved: {srt_path}")
+    return cues, language, srt_path
 
 
 def main():
     args = parse_args()
 
-    output_dir = Path(args.output_dir).expanduser().resolve()
-    output_dir.mkdir(parents=True, exist_ok=True)
+    # 构造翻译器放在最前面，API key 缺失等配置错误不必等转写完才发现
+    translator = None
+    if args.translate:
+        try:
+            translator = get_translator(args.translator, args.translate_model,
+                                        args.translate_base_url, args.translate_batch)
+        except (RuntimeError, ValueError) as e:
+            print(f"Translation setup failed: {e}")
+            sys.exit(1)
 
-    if shutil.which("ffmpeg") is None:
-        print("Warning: ffmpeg not found; HD video and audio may fail to merge. "
-              "Mac: brew install ffmpeg; Windows: winget install ffmpeg")
+    source = Path(args.source).expanduser()
+    if source.suffix.lower() == ".srt" and source.is_file():
+        if not translator:
+            print("Input is an .srt file; pass -t LANG to translate it.")
+            sys.exit(1)
+        srt_path = source.resolve()
+        cues = read_srt(srt_path)
+        language = args.language or guess_language(" ".join(c.text for c in cues))
+    else:
+        media_path = obtain_media(args)
+        cues, language, srt_path = transcribe(media_path, args)
 
-    try:
-        video_path = download(args.url, output_dir, args.concurrent_fragments)
-    except yt_dlp.utils.DownloadError as e:
-        print(f"Download failed: {e}")
-        sys.exit(1)
+    if translator:
+        print(f"\nTranslating {len(cues)} cues into {args.translate} with {args.translator} ...")
+        translated = translate_cues(cues, translator, args.translate, language)
+        out = srt_path.with_name(f"{srt_path.stem}.{args.translate.replace(' ', '_')}.srt")
+        write_srt(translated, out, args.translate, args.max_line, echo=False)
+        print(f"Translated subtitles saved: {out}")
 
-    print(f"\nVideo saved: {video_path}")
-    srt_path = transcribe(video_path, args.model, args.language, args.max_line)
-    print(f"\nSubtitles saved: {srt_path}")
     print("Open the video in VLC to load the same-named subtitles automatically.")
 
 

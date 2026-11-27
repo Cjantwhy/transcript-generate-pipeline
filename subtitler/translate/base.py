@@ -8,8 +8,9 @@ from ..models import Cue
 class Translator(Protocol):
     """翻译后端：逐条翻译字幕文本，返回列表与输入一一对应。"""
 
-    def translate(self, texts: list[str], target_lang: str,
-                  source_lang: str | None = None) -> list[str]: ...
+    def translate(
+        self, texts: list[str], target_lang: str, source_lang: str | None = None
+    ) -> list[str]: ...
 
 
 SYSTEM_PROMPT = """You are a professional subtitle translator.
@@ -28,8 +29,13 @@ when they are usually left untranslated.
 class LLMTranslator(ABC):
     """基于聊天模型的翻译：分批 + 前文上下文 + id 对齐校验，子类只需实现一次补全调用。"""
 
-    def __init__(self, model: str, batch_size: int = 40, context_size: int = 5,
-                 max_attempts: int = 3):
+    def __init__(
+        self,
+        model: str,
+        batch_size: int = 40,
+        context_size: int = 5,
+        max_attempts: int = 3,
+    ):
         self.model = model
         self.batch_size = batch_size
         self.context_size = context_size
@@ -39,17 +45,18 @@ class LLMTranslator(ABC):
     def _complete(self, system: str, user: str) -> str:
         """发送一次请求，返回模型输出的 JSON 字符串。"""
 
-    def translate(self, texts: list[str], target_lang: str,
-                  source_lang: str | None = None) -> list[str]:
+    def translate(
+        self, texts: list[str], target_lang: str, source_lang: str | None = None
+    ) -> list[str]:
         system = SYSTEM_PROMPT.format(
             target=target_lang,
             source_hint=f" from {source_lang}" if source_lang else "",
         )
         results: list[str] = []
         for start in range(0, len(texts), self.batch_size):
-            batch = texts[start:start + self.batch_size]
+            batch = texts[start : start + self.batch_size]
             payload = {
-                "context": texts[max(0, start - self.context_size):start],
+                "context": texts[max(0, start - self.context_size) : start],
                 "items": [{"id": i + 1, "text": t} for i, t in enumerate(batch)],
             }
             results.extend(self._translate_batch(system, payload, len(batch)))
@@ -68,10 +75,18 @@ class LLMTranslator(ABC):
                 if missing:
                     raise ValueError(f"missing ids {missing}")
                 return [by_id[i] for i in range(1, n + 1)]
-            except (ValueError, KeyError, TypeError) as e:  # json.JSONDecodeError 是 ValueError
+            except (
+                ValueError,
+                KeyError,
+                TypeError,
+            ) as e:  # json.JSONDecodeError 是 ValueError
                 error = e
-                print(f"  bad translation output (attempt {attempt}/{self.max_attempts}): {e}")
-        raise RuntimeError(f"Translation failed after {self.max_attempts} attempts: {error}")
+                print(
+                    f"  bad translation output (attempt {attempt}/{self.max_attempts}): {e}"
+                )
+        raise RuntimeError(
+            f"Translation failed after {self.max_attempts} attempts: {error}"
+        )
 
 
 def _strip_fence(text: str) -> str:
@@ -83,7 +98,11 @@ def _strip_fence(text: str) -> str:
     return text
 
 
-def translate_cues(cues: list[Cue], translator: Translator, target_lang: str,
-                   source_lang: str | None = None) -> list[Cue]:
+def translate_cues(
+    cues: list[Cue],
+    translator: Translator,
+    target_lang: str,
+    source_lang: str | None = None,
+) -> list[Cue]:
     translated = translator.translate([c.text for c in cues], target_lang, source_lang)
     return [Cue(c.start, c.end, t) for c, t in zip(cues, translated)]

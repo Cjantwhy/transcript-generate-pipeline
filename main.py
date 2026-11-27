@@ -28,71 +28,102 @@ def parse_args():
         help="Video URL, a local video/audio file, or an existing .srt file (translation only)",
     )
     parser.add_argument(
-        "-o", "--output-dir", default=".",
+        "-o",
+        "--output-dir",
+        default=".",
         help="Directory for downloaded videos (default: current directory; created if missing)",
     )
     parser.add_argument(
-        "--asr", choices=list(DEFAULT_MODELS), default="local",
+        "--asr",
+        choices=list(DEFAULT_MODELS),
+        default="local",
         help="Transcription backend: local faster-whisper or Alibaba Cloud DashScope API (default: local)",
     )
     parser.add_argument(
-        "-m", "--model", default=None,
+        "-m",
+        "--model",
+        default=None,
         help="Transcription model (default: small for local, e.g. tiny / medium / large-v3; "
-             "fun-asr for dashscope)",
+        "fun-asr for dashscope)",
     )
     parser.add_argument(
-        "-l", "--language", default=None,
+        "-l",
+        "--language",
+        default=None,
         help="Source language code, e.g. en, ja; auto-detected if omitted",
     )
     parser.add_argument(
-        "--max-line", type=int, default=None,
+        "--max-line",
+        type=int,
+        default=None,
         help="Max characters per subtitle line (default: 20 for CJK, 42 otherwise); at most two lines per cue",
     )
     parser.add_argument(
-        "-c", "--concurrent-fragments", type=int, default=4,
+        "-c",
+        "--concurrent-fragments",
+        type=int,
+        default=4,
         help="Number of fragments to download in parallel (default: 4); "
-             "increase it for long m3u8 videos",
+        "increase it for long m3u8 videos",
     )
     parser.add_argument(
-        "--cookies", metavar="FILE", default=None,
+        "--cookies",
+        metavar="FILE",
+        default=None,
         help="Netscape-format cookies file, for videos that need a login (e.g. Bilibili 1080P+ / members-only)",
     )
     parser.add_argument(
-        "--cookies-from-browser", metavar="BROWSER", default=None,
+        "--cookies-from-browser",
+        metavar="BROWSER",
+        default=None,
         help="Read cookies from a browser, e.g. firefox, edge, chrome",
     )
 
     tr = parser.add_argument_group("translation")
     tr.add_argument(
-        "-t", "--translate", metavar="LANG", default=None,
+        "-t",
+        "--translate",
+        metavar="LANG",
+        default=None,
         help="Translate subtitles into this language, e.g. zh, ja, 'Simplified Chinese'; "
-             "writes <name>.<LANG>.srt",
+        "writes <name>.<LANG>.srt",
     )
     tr.add_argument(
-        "--translator", choices=PROVIDERS, default="dashscope",
+        "--translator",
+        choices=PROVIDERS,
+        default="dashscope",
         help="Translation provider (default: dashscope). openai also works with any "
-             "OpenAI-compatible endpoint via --translate-base-url",
+        "OpenAI-compatible endpoint via --translate-base-url",
     )
     tr.add_argument(
-        "--translate-model", default=None,
+        "--translate-model",
+        default=None,
         help="Translation model (default: qwen-plus for dashscope, claude-opus-5-5 for anthropic; "
-             "required for openai)",
+        "required for openai)",
     )
     tr.add_argument(
-        "--translate-base-url", default=os.environ.get("TRANSLATE_BASE_URL") or None,
+        "--translate-base-url",
+        default=os.environ.get("TRANSLATE_BASE_URL") or None,
         help="Override the translator's API base URL (any provider), e.g. http://localhost:11434/v1 "
-             "for Ollama. Defaults to TRANSLATE_BASE_URL, then the provider preset "
-             "(OPENAI_BASE_URL / ANTHROPIC_BASE_URL are also honored by their SDKs)",
+        "for Ollama. Defaults to TRANSLATE_BASE_URL, then the provider preset "
+        "(OPENAI_BASE_URL / ANTHROPIC_BASE_URL are also honored by their SDKs)",
     )
     tr.add_argument(
-        "--translate-batch", type=int, default=40,
+        "--translate-batch",
+        type=int,
+        default=40,
         help="Subtitle cues per translation request (default: 40)",
     )
     return parser.parse_args()
 
 
-def download(url: str, output_dir: Path, concurrent_fragments: int,
-             cookies: str | None = None, cookies_from_browser: str | None = None) -> Path:
+def download(
+    url: str,
+    output_dir: Path,
+    concurrent_fragments: int,
+    cookies: str | None = None,
+    cookies_from_browser: str | None = None,
+) -> Path:
     import yt_dlp
 
     opts = {
@@ -125,11 +156,18 @@ def obtain_media(args) -> Path:
     output_dir = Path(args.output_dir).expanduser().resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
     if shutil.which("ffmpeg") is None:
-        print("Warning: ffmpeg not found; HD video and audio may fail to merge. "
-              "Mac: brew install ffmpeg; Windows: winget install ffmpeg")
+        print(
+            "Warning: ffmpeg not found; HD video and audio may fail to merge. "
+            "Mac: brew install ffmpeg; Windows: winget install ffmpeg"
+        )
     try:
-        video_path = download(args.source, output_dir, args.concurrent_fragments,
-                              args.cookies, args.cookies_from_browser)
+        video_path = download(
+            args.source,
+            output_dir,
+            args.concurrent_fragments,
+            args.cookies,
+            args.cookies_from_browser,
+        )
     except yt_dlp.utils.DownloadError as e:
         print(f"Download failed: {e}")
         sys.exit(1)
@@ -167,8 +205,12 @@ def main():
     translator = None
     if args.translate:
         try:
-            translator = get_translator(args.translator, args.translate_model,
-                                        args.translate_base_url, args.translate_batch)
+            translator = get_translator(
+                args.translator,
+                args.translate_model,
+                args.translate_base_url,
+                args.translate_batch,
+            )
         except (RuntimeError, ValueError) as e:
             print(f"Translation setup failed: {e}")
             sys.exit(1)
@@ -186,9 +228,13 @@ def main():
         cues, language, srt_path = transcribe(media_path, args)
 
     if translator:
-        print(f"\nTranslating {len(cues)} cues into {args.translate} with {args.translator} ...")
+        print(
+            f"\nTranslating {len(cues)} cues into {args.translate} with {args.translator} ..."
+        )
         translated = translate_cues(cues, translator, args.translate, language)
-        out = srt_path.with_name(f"{srt_path.stem}.{args.translate.replace(' ', '_')}.srt")
+        out = srt_path.with_name(
+            f"{srt_path.stem}.{args.translate.replace(' ', '_')}.srt"
+        )
         write_srt(translated, out, args.translate, args.max_line, echo=False)
         print(f"Translated subtitles saved: {out}")
 

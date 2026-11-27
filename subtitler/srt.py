@@ -16,7 +16,9 @@ CJK_NAMES = ("chinese", "japanese", "korean", "cantonese", "中", "日", "韩", 
 def is_cjk(language: str | None) -> bool:
     """接受语言代码（zh、zh-CN）或自然语言名称（Simplified Chinese、简体中文）。"""
     lang = (language or "").strip().lower()
-    return lang.split("-")[0].split("_")[0] in CJK_LANGS or any(n in lang for n in CJK_NAMES)
+    return lang.split("-")[0].split("_")[0] in CJK_LANGS or any(
+        n in lang for n in CJK_NAMES
+    )
 
 
 def default_max_line(language: str | None) -> int:
@@ -31,8 +33,12 @@ def guess_language(text: str) -> str | None:
     return "zh" if cjk / len(text) > 0.3 else "en"
 
 
-def build_cues(segments: Iterable[Segment], max_chars: int,
-               max_duration: float = 6.0, max_gap: float = 1.0) -> Iterable[Cue]:
+def build_cues(
+    segments: Iterable[Segment],
+    max_chars: int,
+    max_duration: float = 6.0,
+    max_gap: float = 1.0,
+) -> Iterable[Cue]:
     """把转写出来的长段落按词级时间戳重新切成适合屏幕显示的短字幕。"""
     for seg in segments:
         words = []
@@ -40,9 +46,9 @@ def build_cues(segments: Iterable[Segment], max_chars: int,
             if words:
                 text_len = len("".join(x.text for x in words).strip() + w.text)
                 if (
-                    text_len > max_chars                              # 太长
-                    or w.end - words[0].start > max_duration          # 显示太久
-                    or w.start - words[-1].end > max_gap              # 中间有停顿
+                    text_len > max_chars  # 太长
+                    or w.end - words[0].start > max_duration  # 显示太久
+                    or w.start - words[-1].end > max_gap  # 中间有停顿
                     or words[-1].text.strip().endswith(SENTENCE_END)  # 上一句已结束
                 ):
                     yield _make_cue(words)
@@ -74,7 +80,7 @@ def wrap(text: str, max_line: int, cjk: bool) -> str:
     if not spaces:
         return text
     cut = min(spaces, key=lambda i: abs(i - mid))
-    return text[:cut] + "\n" + text[cut + 1:]
+    return text[:cut] + "\n" + text[cut + 1 :]
 
 
 def format_timestamp(seconds: float) -> str:
@@ -91,8 +97,13 @@ def parse_timestamp(ts: str) -> float:
     return int(h) * 3600 + int(m) * 60 + int(s) + int(ms) / 1000
 
 
-def write_srt(cues: Iterable[Cue], path: Path, language: str | None,
-              max_line: int | None = None, echo: bool = True) -> None:
+def write_srt(
+    cues: Iterable[Cue],
+    path: Path,
+    language: str | None,
+    max_line: int | None = None,
+    echo: bool = True,
+) -> None:
     cjk = is_cjk(language)
     max_line = max_line or default_max_line(language)
     with open(path, "w", encoding="utf-8") as f:
@@ -116,9 +127,18 @@ def read_srt(path: Path) -> list[Cue]:
         for idx, line in enumerate(lines):
             m = _TIME_LINE.search(line)
             if m:
-                text_lines = [l.strip() for l in lines[idx + 1:] if l.strip()]
-                joiner = "" if text_lines and guess_language("".join(text_lines)) == "zh" else " "
-                cues.append(Cue(parse_timestamp(m[1]), parse_timestamp(m[2]),
-                                joiner.join(text_lines)))
+                text_lines = [l.strip() for l in lines[idx + 1 :] if l.strip()]
+                joiner = (
+                    ""
+                    if text_lines and guess_language("".join(text_lines)) == "zh"
+                    else " "
+                )
+                cues.append(
+                    Cue(
+                        parse_timestamp(m[1]),
+                        parse_timestamp(m[2]),
+                        joiner.join(text_lines),
+                    )
+                )
                 break
     return cues

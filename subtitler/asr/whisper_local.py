@@ -4,7 +4,6 @@ from ..models import Segment, Transcript, Word
 
 
 class LocalWhisperTranscriber:
-    
     def __init__(self, model: str = "small"):
         self.model_name = model
 
@@ -16,8 +15,10 @@ class LocalWhisperTranscriber:
         segments, info = model.transcribe(
             str(media_path), language=language, vad_filter=True, word_timestamps=True
         )
-        print(f"Detected language: {info.language} "
-              f"(confidence {info.language_probability:.2f})")
+        print(
+            f"Detected language: {info.language} "
+            f"(confidence {info.language_probability:.2f})"
+        )
         print("Transcribing ...")
         return Transcript(
             language=info.language,

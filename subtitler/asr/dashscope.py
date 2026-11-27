@@ -18,22 +18,33 @@ from ..models import Segment, Transcript, Word
 
 
 class DashScopeTranscriber:
-    def __init__(self, model: str = "fun-asr", api_key: str | None = None,
-                 base_url: str | None = None, poll_interval: float = 3.0):
+    def __init__(
+        self,
+        model: str = "fun-asr",
+        api_key: str | None = None,
+        base_url: str | None = None,
+        poll_interval: float = 3.0,
+    ):
         self.model = model
         self.api_key = api_key or os.environ.get("DASHSCOPE_API_KEY")
         if not self.api_key:
-            raise RuntimeError("Set the DASHSCOPE_API_KEY environment variable to use DashScope ASR")
+            raise RuntimeError(
+                "Set the DASHSCOPE_API_KEY environment variable to use DashScope ASR"
+            )
         self.base_url = (base_url or dashscope_api_base()).rstrip("/")
         self.poll_interval = poll_interval
-        self.http = httpx.Client(timeout=httpx.Timeout(60.0, write=600.0),
-                                 headers={"Authorization": f"Bearer {self.api_key}"})
+        self.http = httpx.Client(
+            timeout=httpx.Timeout(60.0, write=600.0),
+            headers={"Authorization": f"Bearer {self.api_key}"},
+        )
 
     def transcribe(self, media_path: Path, language: str | None) -> Transcript:
         with tempfile.TemporaryDirectory() as tmp:
             print("\nExtracting audio ...")
             audio = extract_audio(media_path, Path(tmp))
-            print(f"Uploading {audio.stat().st_size / 1e6:.1f} MB to DashScope temporary storage ...")
+            print(
+                f"Uploading {audio.stat().st_size / 1e6:.1f} MB to DashScope temporary storage ..."
+            )
             file_url = self._upload(audio)
 
         task_id = self._submit(file_url, language)
@@ -43,22 +54,28 @@ class DashScopeTranscriber:
 
     # ---- 上传 ----
     def _upload(self, path: Path) -> str:
-        r = self.http.get(f"{self.base_url}/uploads",
-                          params={"action": "getPolicy", "model": self.model})
+        r = self.http.get(
+            f"{self.base_url}/uploads",
+            params={"action": "getPolicy", "model": self.model},
+        )
         _raise_for_status(r, "get upload policy")
         policy = r.json()["data"]
         key = f"{policy['upload_dir']}/{path.name}"
         with open(path, "rb") as f:
-            r = httpx.post(policy["upload_host"], timeout=httpx.Timeout(60.0, write=600.0), files={
-                "OSSAccessKeyId": (None, policy["oss_access_key_id"]),
-                "Signature": (None, policy["signature"]),
-                "policy": (None, policy["policy"]),
-                "x-oss-object-acl": (None, policy["x_oss_object_acl"]),
-                "x-oss-forbid-overwrite": (None, policy["x_oss_forbid_overwrite"]),
-                "key": (None, key),
-                "success_action_status": (None, "200"),
-                "file": (path.name, f),
-            })
+            r = httpx.post(
+                policy["upload_host"],
+                timeout=httpx.Timeout(60.0, write=600.0),
+                files={
+                    "OSSAccessKeyId": (None, policy["oss_access_key_id"]),
+                    "Signature": (None, policy["signature"]),
+                    "policy": (None, policy["policy"]),
+                    "x-oss-object-acl": (None, policy["x_oss_object_acl"]),
+                    "x-oss-forbid-overwrite": (None, policy["x_oss_forbid_overwrite"]),
+                    "key": (None, key),
+                    "success_action_status": (None, "200"),
+                    "file": (path.name, f),
+                },
+            )
         _raise_for_status(r, "upload audio")
         return f"oss://{key}"
 
@@ -67,10 +84,15 @@ class DashScopeTranscriber:
         parameters = {"language_hints": [language]} if language else {}
         r = self.http.post(
             f"{self.base_url}/services/audio/asr/transcription",
-            headers={"X-DashScope-Async": "enable",
-                     "X-DashScope-OssResourceResolve": "enable"},  # 使用 oss:// 临时 URL 必须带上
-            json={"model": self.model, "input": {"file_urls": [file_url]},
-                  "parameters": parameters},
+            headers={
+                "X-DashScope-Async": "enable",
+                "X-DashScope-OssResourceResolve": "enable",
+            },  # 使用 oss:// 临时 URL 必须带上
+            json={
+                "model": self.model,
+                "input": {"file_urls": [file_url]},
+                "parameters": parameters,
+            },
         )
         _raise_for_status(r, "submit transcription task")
         return r.json()["output"]["task_id"]
@@ -104,13 +126,21 @@ class DashScopeTranscriber:
         for channel in result.get("transcripts", [])[:1]:  # 只取第一个声道
             for sent in channel.get("sentences", []):
                 words = [
-                    Word(w["begin_time"] / 1000, w["end_time"] / 1000,
-                         _joinable(w.get("text", "") + w.get("punctuation", "")))
+                    Word(
+                        w["begin_time"] / 1000,
+                        w["end_time"] / 1000,
+                        _joinable(w.get("text", "") + w.get("punctuation", "")),
+                    )
                     for w in sent.get("words") or []
                 ]
                 if not words:  # 没有词级结果时退化为整句
-                    words = [Word(sent["begin_time"] / 1000, sent["end_time"] / 1000,
-                                  sent["text"])]
+                    words = [
+                        Word(
+                            sent["begin_time"] / 1000,
+                            sent["end_time"] / 1000,
+                            sent["text"],
+                        )
+                    ]
                 segments.append(Segment(words))
         return Transcript(language=language, segments=segments)
 
@@ -125,4 +155,6 @@ def _joinable(text: str) -> str:
 
 def _raise_for_status(r: httpx.Response, action: str) -> None:
     if r.is_error:
-        raise RuntimeError(f"DashScope failed to {action}: HTTP {r.status_code} {r.text}")
+        raise RuntimeError(
+            f"DashScope failed to {action}: HTTP {r.status_code} {r.text}"
+        )

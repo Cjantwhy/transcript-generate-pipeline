@@ -7,9 +7,11 @@ def get_transcriber(backend: str, model: str | None = None) -> Transcriber:
     model = model or DEFAULT_MODELS[backend]
     if backend == "local":
         from .whisper_local import LocalWhisperTranscriber
+
         return LocalWhisperTranscriber(model)
     if backend == "dashscope":
         from .dashscope import DashScopeTranscriber
+
         return DashScopeTranscriber(model)
     raise ValueError(f"Unknown ASR backend: {backend}")
 

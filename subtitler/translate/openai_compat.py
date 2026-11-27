@@ -9,8 +9,14 @@ from .base import LLMTranslator
 
 
 class OpenAICompatTranslator(LLMTranslator):
-    def __init__(self, model: str, base_url: str | None = None, api_key: str | None = None,
-                 api_key_env: str = "OPENAI_API_KEY", **kwargs):
+    def __init__(
+        self,
+        model: str,
+        base_url: str | None = None,
+        api_key: str | None = None,
+        api_key_env: str = "OPENAI_API_KEY",
+        **kwargs,
+    ):
         super().__init__(model, **kwargs)
         api_key = api_key or os.environ.get(api_key_env)
         if not api_key:
@@ -23,8 +29,10 @@ class OpenAICompatTranslator(LLMTranslator):
     def _complete(self, system: str, user: str) -> str:
         resp = self.client.chat.completions.create(
             model=self.model,
-            messages=[{"role": "system", "content": system},
-                      {"role": "user", "content": user}],
+            messages=[
+                {"role": "system", "content": system},
+                {"role": "user", "content": user},
+            ],
             response_format={"type": "json_object"},
         )
         return resp.choices[0].message.content or ""

@@ -24,8 +24,10 @@ def dashscope_host() -> str:
         region = os.environ.get("DASHSCOPE_REGION", "cn-beijing").strip()
         return f"{workspace}.{region}.maas.aliyuncs.com"
     if not _warned:
-        print("Warning: DASHSCOPE_API_HOST / DASHSCOPE_WORKSPACE_ID not set, "
-              f"falling back to the legacy domain {LEGACY_HOST}")
+        print(
+            "Warning: DASHSCOPE_API_HOST / DASHSCOPE_WORKSPACE_ID not set, "
+            f"falling back to the legacy domain {LEGACY_HOST}"
+        )
         _warned = True
     return LEGACY_HOST
 

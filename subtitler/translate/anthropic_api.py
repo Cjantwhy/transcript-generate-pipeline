@@ -29,12 +29,20 @@ OUTPUT_SCHEMA = {
 
 
 class AnthropicTranslator(LLMTranslator):
-    def __init__(self, model: str = "claude-opus-5-5", base_url: str | None = None,
-                 api_key: str | None = None, effort: str = "medium", **kwargs):
+    def __init__(
+        self,
+        model: str = "claude-opus-5-5",
+        base_url: str | None = None,
+        api_key: str | None = None,
+        effort: str = "medium",
+        **kwargs,
+    ):
         super().__init__(model, **kwargs)
         # 参数为 None 时 SDK 自己读 ANTHROPIC_API_KEY / ANTHROPIC_BASE_URL 等，默认官方地址
         self.client = anthropic.Anthropic(base_url=base_url, api_key=api_key)
-        self.official = urlparse(str(self.client.base_url)).hostname == "api.anthropic.com"
+        self.official = (
+            urlparse(str(self.client.base_url)).hostname == "api.anthropic.com"
+        )
         self.effort = effort
 
     def _complete(self, system: str, user: str) -> str:

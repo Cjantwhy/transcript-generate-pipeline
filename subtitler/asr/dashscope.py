@@ -52,7 +52,6 @@ class DashScopeTranscriber:
         result = self._wait(task_id)
         return self._parse(result, language)
 
-    # ---- 上传 ----
     def _upload(self, path: Path) -> str:
         r = self.http.get(
             f"{self.base_url}/uploads",
@@ -79,7 +78,6 @@ class DashScopeTranscriber:
         _raise_for_status(r, "upload audio")
         return f"oss://{key}"
 
-    # ---- 任务 ----
     def _submit(self, file_url: str, language: str | None) -> str:
         parameters = {"language_hints": [language]} if language else {}
         r = self.http.post(
@@ -119,7 +117,6 @@ class DashScopeTranscriber:
         _raise_for_status(r, "download transcription result")
         return r.json()
 
-    # ---- 结果 ----
     @staticmethod
     def _parse(result: dict, language: str | None) -> Transcript:
         segments = []

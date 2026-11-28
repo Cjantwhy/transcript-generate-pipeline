@@ -2,4 +2,13 @@ repos:
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.17.6
     hooks:
+      - id: ruff-check
+        args: [--fix]
       - id: ruff-format
+  - repo: local
+    hooks:
+      - id: no-divider-comments
+        name: no decorative divider comments (# ---- / # ====)
+        language: pygrep
+        entry: '^\s*#\s*[-=*~#]{3,}'
+        types: [python]

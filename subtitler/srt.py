@@ -71,7 +71,7 @@ def wrap(text: str, max_line: int, cjk: bool) -> str:
     mid = len(text) // 2
     if cjk:
         # 优先在中间附近的标点后折行，找不到就直接从中间切
-        for offset in range(0, mid):
+        for offset in range(mid):
             for i in (mid + offset, mid - offset):
                 if 0 < i < len(text) and text[i - 1] in "，、,；;":
                     return text[:i] + "\n" + text[i:]

@@ -1,6 +1,4 @@
-"""Anthropic Claude（官方 SDK）。凭据按 SDK 默认顺序解析：ANTHROPIC_API_KEY 等。
-
-base_url 可指向 Anthropic 兼容的第三方接口（如百炼 /apps/anthropic）。这类接口通常不支持
+"""base_url 可指向 Anthropic 兼容的第三方接口（如百炼 /apps/anthropic）。这类接口通常不支持
 结构化输出和服务端 fallbacks 等 beta 功能，因此非官方地址只发基础请求，靠提示词约束 JSON。
 """
 

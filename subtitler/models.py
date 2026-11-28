@@ -1,5 +1,3 @@
-"""各转写后端统一输出的数据结构。"""
-
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
@@ -14,8 +12,6 @@ class Word:
 
 @dataclass
 class Segment:
-    """一段语音（通常是一句话），包含词级时间戳。"""
-
     words: list[Word] = field(default_factory=list)
 
 

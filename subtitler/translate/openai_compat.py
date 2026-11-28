@@ -1,6 +1,3 @@
-"""OpenAI Chat Completions 兼容接口：OpenAI、百炼（compatible-mode）、DeepSeek、
-以及 Ollama / LM Studio / vLLM 等本地服务都可以通过 base_url 接入。"""
-
 import os
 
 from openai import OpenAI

@@ -6,7 +6,7 @@ from ..models import Cue
 
 
 class Translator(Protocol):
-    """翻译后端：逐条翻译字幕文本，返回列表与输入一一对应。"""
+    """返回列表与 texts 一一对应，不能合并或拆分条目。"""
 
     def translate(
         self, texts: list[str], target_lang: str, source_lang: str | None = None
@@ -27,8 +27,6 @@ when they are usually left untranslated.
 
 
 class LLMTranslator(ABC):
-    """基于聊天模型的翻译：分批 + 前文上下文 + id 对齐校验，子类只需实现一次补全调用。"""
-
     def __init__(
         self,
         model: str,
@@ -75,11 +73,8 @@ class LLMTranslator(ABC):
                 if missing:
                     raise ValueError(f"missing ids {missing}")
                 return [by_id[i] for i in range(1, n + 1)]
-            except (
-                ValueError,
-                KeyError,
-                TypeError,
-            ) as e:  # json.JSONDecodeError 是 ValueError
+            # json.JSONDecodeError 是 ValueError 的子类
+            except (ValueError, KeyError, TypeError) as e:
                 error = e
                 print(
                     f"  bad translation output (attempt {attempt}/{self.max_attempts}): {e}"

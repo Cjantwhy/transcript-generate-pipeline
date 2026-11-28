@@ -1,5 +1,3 @@
-"""断句、折行和 SRT 读写。"""
-
 import re
 from collections.abc import Iterable
 from pathlib import Path
@@ -39,7 +37,6 @@ def build_cues(
     max_duration: float = 6.0,
     max_gap: float = 1.0,
 ) -> Iterable[Cue]:
-    """把转写出来的长段落按词级时间戳重新切成适合屏幕显示的短字幕。"""
     for seg in segments:
         words = []
         for w in seg.words:
@@ -65,7 +62,6 @@ def _make_cue(words) -> Cue:
 
 
 def wrap(text: str, max_line: int, cjk: bool) -> str:
-    """超过一行长度时，在靠近中间的位置折成两行。"""
     if len(text) <= max_line:
         return text
     mid = len(text) // 2

@@ -21,8 +21,6 @@ def get_translator(
     base_url: str | None = None,
     batch_size: int = 40,
 ) -> Translator:
-    # TRANSLATE_API_KEY 与 TRANSLATE_BASE_URL 配对使用，优先于各家默认的 key 变量，
-    # 避免自定义地址（如 DeepSeek）被发去 provider 预设的 key
     override_key = os.environ.get("TRANSLATE_API_KEY") or None
     if provider == "anthropic":
         from .anthropic_api import AnthropicTranslator

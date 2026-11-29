@@ -1,13 +1,3 @@
-"""百炼接入域名，转写（/api/v1）和翻译（/compatible-mode/v1）共用同一个 Host。
-
-官方推荐业务空间专属域名 {WorkspaceId}.{region}.maas.aliyuncs.com；旧的 dashscope.aliyuncs.com
-仅存量兼容，2026-09-30 起不再支持新特性。见 https://help.aliyun.com/zh/model-studio/regions
-
-配置方式（任选其一）：
-- DASHSCOPE_API_HOST：直接粘贴控制台里的 API Host，如 llm-xxx.cn-beijing.maas.aliyuncs.com
-- DASHSCOPE_WORKSPACE_ID（+ 可选 DASHSCOPE_REGION，默认 cn-beijing）
-"""
-
 import logging
 import os
 

@@ -1,10 +1,3 @@
-"""阿里云百炼 Fun-ASR 录音文件识别（RESTful API）。
-
-流程：抽音频 → 申请上传凭证并传到百炼临时 OSS（oss:// URL，48 小时有效）
-→ 提交异步任务 → 轮询 → 下载 transcription_url 中的 JSON。
-文档：https://help.aliyun.com/zh/model-studio/fun-asr-recorded-speech-recognition-http-api
-"""
-
 import logging
 import os
 import tempfile
@@ -96,7 +89,7 @@ class DashScopeTranscriber:
             headers={
                 "X-DashScope-Async": "enable",
                 "X-DashScope-OssResourceResolve": "enable",
-            },  # 使用 oss:// 临时 URL 必须带上
+            },
             json={
                 "model": self.model,
                 "input": {"file_urls": [file_url]},

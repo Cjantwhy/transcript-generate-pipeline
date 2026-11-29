@@ -15,4 +15,13 @@
 - 分隔线注释（`# ---- 上传 ----`），函数名已经起到分段作用
 - 注释掉的代码
 
+## 第三方 API 注意事项
+
+第三方 API 服务（百炼 DashScope、Anthropic 及其兼容接口等）的接入细节、怪癖和配置方式不写在代码注释里，统一放在 `doc/` 目录：
+
+- `doc/dashscope.md`：Fun-ASR 转写流程、接入域名与环境变量、翻译 API key 的优先级
+- `doc/anthropic.md`：Anthropic 官方与兼容接口的行为差异、beta 功能
+
+修改或排查这些接入代码前先读对应文档；发现新的怪癖时补到文档里，而不是写成注释。
+
 ruff（ERA001）和 pre-commit 的 `no-divider-comments` 只能拦住后两类，前两类靠写代码时自觉。

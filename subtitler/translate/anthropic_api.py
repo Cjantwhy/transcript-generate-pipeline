@@ -1,7 +1,3 @@
-"""base_url 可指向 Anthropic 兼容的第三方接口（如百炼 /apps/anthropic）。这类接口通常不支持
-结构化输出和服务端 fallbacks 等 beta 功能，因此非官方地址只发基础请求，靠提示词约束 JSON。
-"""
-
 from urllib.parse import urlparse
 
 import anthropic
@@ -37,7 +33,6 @@ class AnthropicTranslator(LLMTranslator):
         **kwargs,
     ):
         super().__init__(model, **kwargs)
-        # 参数为 None 时 SDK 自己读 ANTHROPIC_API_KEY / ANTHROPIC_BASE_URL 等，默认官方地址
         self.client = anthropic.Anthropic(base_url=base_url, api_key=api_key)
         self.official = (
             urlparse(str(self.client.base_url)).hostname == "api.anthropic.com"
@@ -71,7 +66,6 @@ class AnthropicTranslator(LLMTranslator):
                 "effort": self.effort,
                 "format": {"type": "json_schema", "schema": OUTPUT_SCHEMA},
             },
-            # 安全分类器误拒时，服务端自动换模型重试同一请求
             betas=["server-side-fallback-2026-07-01"],
             fallbacks="default",
         )

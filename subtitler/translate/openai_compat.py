@@ -1,7 +1,8 @@
 import os
 
-from openai import OpenAI
+import openai
 
+from ..errors import SubtitlerError
 from .base import LLMTranslator
 
 
@@ -20,16 +21,21 @@ class OpenAICompatTranslator(LLMTranslator):
             if base_url and ("localhost" in base_url or "127.0.0.1" in base_url):
                 api_key = "local"  # 本地服务通常不校验 key
             else:
-                raise RuntimeError(f"Set the {api_key_env} environment variable")
-        self.client = OpenAI(api_key=api_key, base_url=base_url)
+                raise SubtitlerError(f"Set the {api_key_env} environment variable")
+        self.client = openai.OpenAI(api_key=api_key, base_url=base_url)
 
     def _complete(self, system: str, user: str) -> str:
-        resp = self.client.chat.completions.create(
-            model=self.model,
-            messages=[
-                {"role": "system", "content": system},
-                {"role": "user", "content": user},
-            ],
-            response_format={"type": "json_object"},
-        )
+        try:
+            resp = self.client.chat.completions.create(
+                model=self.model,
+                messages=[
+                    {"role": "system", "content": system},
+                    {"role": "user", "content": user},
+                ],
+                response_format={"type": "json_object"},
+            )
+        except openai.APIError as e:
+            raise SubtitlerError(
+                f"Translation request to {self.client.base_url} failed: {e}"
+            ) from e
         return resp.choices[0].message.content or ""

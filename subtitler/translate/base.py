@@ -3,6 +3,7 @@ import logging
 from abc import ABC, abstractmethod
 from typing import Protocol
 
+from ..errors import SubtitlerError
 from ..models import Cue
 
 logger = logging.getLogger(__name__)
@@ -85,7 +86,7 @@ class LLMTranslator(ABC):
                     self.max_attempts,
                     e,
                 )
-        raise RuntimeError(
+        raise SubtitlerError(
             f"Translation failed after {self.max_attempts} attempts: {error}"
         )
 

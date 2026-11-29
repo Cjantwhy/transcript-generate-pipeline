@@ -15,6 +15,7 @@ import httpx
 
 from ..audio import extract_audio
 from ..dashscope_config import dashscope_api_base
+from ..errors import SubtitlerError
 from ..models import Segment, Transcript, Word
 
 logger = logging.getLogger(__name__)
@@ -31,7 +32,7 @@ class DashScopeTranscriber:
         self.model = model
         self.api_key = api_key or os.environ.get("DASHSCOPE_API_KEY")
         if not self.api_key:
-            raise RuntimeError(
+            raise SubtitlerError(
                 "Set the DASHSCOPE_API_KEY environment variable to use DashScope ASR"
             )
         self.base_url = (base_url or dashscope_api_base()).rstrip("/")
@@ -42,6 +43,12 @@ class DashScopeTranscriber:
         )
 
     def transcribe(self, media_path: Path, language: str | None) -> Transcript:
+        try:
+            return self._transcribe(media_path, language)
+        except httpx.HTTPError as e:
+            raise SubtitlerError(f"DashScope request failed: {e}") from e
+
+    def _transcribe(self, media_path: Path, language: str | None) -> Transcript:
         with tempfile.TemporaryDirectory() as tmp:
             logger.info("Extracting audio ...")
             audio = extract_audio(media_path, Path(tmp))
@@ -115,12 +122,12 @@ class DashScopeTranscriber:
             if status == "SUCCEEDED":
                 break
             if status in ("FAILED", "CANCELED", "UNKNOWN"):
-                raise RuntimeError(f"DashScope task {status}: {output}")
+                raise SubtitlerError(f"DashScope task {status}: {output}")
             time.sleep(self.poll_interval)
 
         item = output["results"][0]
         if item.get("subtask_status") != "SUCCEEDED":
-            raise RuntimeError(f"DashScope subtask failed: {item}")
+            raise SubtitlerError(f"DashScope subtask failed: {item}")
         r = httpx.get(item["transcription_url"], timeout=60.0)
         _raise_for_status(r, "download transcription result")
         return r.json()
@@ -160,6 +167,6 @@ def _joinable(text: str) -> str:
 
 def _raise_for_status(r: httpx.Response, action: str) -> None:
     if r.is_error:
-        raise RuntimeError(
+        raise SubtitlerError(
             f"DashScope failed to {action}: HTTP {r.status_code} {r.text}"
         )

@@ -6,6 +6,7 @@ from urllib.parse import urlparse
 
 import anthropic
 
+from ..errors import SubtitlerError
 from .base import LLMTranslator
 
 OUTPUT_SCHEMA = {
@@ -44,6 +45,14 @@ class AnthropicTranslator(LLMTranslator):
         self.effort = effort
 
     def _complete(self, system: str, user: str) -> str:
+        try:
+            return self._request(system, user)
+        except anthropic.APIError as e:
+            raise SubtitlerError(
+                f"Translation request to {self.client.base_url} failed: {e}"
+            ) from e
+
+    def _request(self, system: str, user: str) -> str:
         if not self.official:
             resp = self.client.messages.create(
                 model=self.model,

@@ -10,6 +10,7 @@ from dotenv import load_dotenv
 load_dotenv(Path(__file__).with_name(".env"))
 
 from subtitler.asr import DEFAULT_MODELS, get_transcriber
+from subtitler.errors import SubtitlerError
 from subtitler.log import setup_logging
 from subtitler.srt import (
     build_cues,
@@ -174,8 +175,7 @@ def obtain_media(args) -> Path:
             args.cookies_from_browser,
         )
     except yt_dlp.utils.DownloadError as e:
-        logger.error("Download failed: %s", e)
-        sys.exit(1)
+        raise SubtitlerError(f"Download failed: {e}") from e
     logger.info("Video saved: %s", video_path)
     return video_path
 
@@ -214,26 +214,37 @@ def main():
     log_file = setup_logging()
     logger.debug("argv: %s", sys.argv)
     logger.debug("Log file: %s", log_file)
+    try:
+        run(args)
+    except SubtitlerError as e:
+        logger.error("%s", e)
+        sys.exit(1)
+    except KeyboardInterrupt:
+        logger.info("Interrupted")
+        sys.exit(130)
+    except Exception as e:
+        logger.error(
+            "Unexpected error: %s: %s (details: %s)", type(e).__name__, e, log_file
+        )
+        logger.debug("Traceback:", exc_info=True)
+        sys.exit(1)
 
+
+def run(args):
     # 构造翻译器放在最前面，API key 缺失等配置错误不必等转写完才发现
     translator = None
     if args.translate:
-        try:
-            translator = get_translator(
-                args.translator,
-                args.translate_model,
-                args.translate_base_url,
-                args.translate_batch,
-            )
-        except (RuntimeError, ValueError) as e:
-            logger.error("Translation setup failed: %s", e)
-            sys.exit(1)
+        translator = get_translator(
+            args.translator,
+            args.translate_model,
+            args.translate_base_url,
+            args.translate_batch,
+        )
 
     source = Path(args.source).expanduser()
     if source.suffix.lower() == ".srt" and source.is_file():
         if not translator:
-            logger.error("Input is an .srt file; pass -t LANG to translate it.")
-            sys.exit(1)
+            raise SubtitlerError("Input is an .srt file; pass -t LANG to translate it.")
         srt_path = source.resolve()
         cues = read_srt(srt_path)
         language = args.language or guess_language(" ".join(c.text for c in cues))

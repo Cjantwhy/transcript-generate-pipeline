@@ -2,6 +2,7 @@ import logging
 import os
 
 from ..dashscope_config import dashscope_compatible_base
+from ..errors import SubtitlerError
 from .base import LLMTranslator, Translator, translate_cues
 
 logger = logging.getLogger(__name__)
@@ -42,7 +43,9 @@ def get_translator(
         preset_url, key_env, preset_model = OPENAI_COMPAT_PRESETS[provider]
         model = model or preset_model
         if not model:
-            raise ValueError(f"--translate-model is required for provider '{provider}'")
+            raise SubtitlerError(
+                f"--translate-model is required for provider '{provider}'"
+            )
         t = OpenAICompatTranslator(
             model,
             base_url=base_url or preset_url(),

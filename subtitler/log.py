@@ -3,6 +3,7 @@
 """
 
 import logging
+import sys
 from datetime import datetime
 from pathlib import Path
 
@@ -11,8 +12,8 @@ LOG_DIR = Path(__file__).resolve().parent.parent / "logs"
 KEEP_RUNS = 20
 
 
-class _ConsoleFormatter(logging.Formatter):
-    """故意不输出 exc_info：traceback 只进日志文件，控制台始终一行。"""
+class ConsoleFormatter(logging.Formatter):
+    """故意不输出 exc_info：traceback 只进日志文件，控制台和 GUI 日志框始终一行。"""
 
     def format(self, record: logging.LogRecord) -> str:
         message = record.getMessage()
@@ -27,10 +28,6 @@ def setup_logging() -> Path:
     _prune(KEEP_RUNS - 1)
     path = LOG_DIR / f"{datetime.now():%Y%m%d-%H%M%S}.log"
 
-    console = logging.StreamHandler()
-    console.setLevel(logging.INFO)
-    console.setFormatter(_ConsoleFormatter())
-
     # 不指定 encoding 时 Windows 会用 GBK
     file = logging.FileHandler(path, encoding="utf-8")
     file.setLevel(logging.DEBUG)
@@ -42,8 +39,13 @@ def setup_logging() -> Path:
 
     root = logging.getLogger()
     root.setLevel(logging.WARNING)
-    root.addHandler(console)
     root.addHandler(file)
+    # pythonw 启动时没有控制台，sys.stderr 是 None
+    if sys.stderr is not None:
+        console = logging.StreamHandler()
+        console.setLevel(logging.INFO)
+        console.setFormatter(ConsoleFormatter())
+        root.addHandler(console)
     logging.getLogger("subtitler").setLevel(logging.DEBUG)
     return path
 

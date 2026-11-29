@@ -1,9 +1,12 @@
+import logging
 from urllib.parse import urlparse
 
 import anthropic
 
 from ..errors import SubtitlerError
 from .base import LLMTranslator
+
+logger = logging.getLogger(__name__)
 
 OUTPUT_SCHEMA = {
     "type": "object",
@@ -26,9 +29,9 @@ OUTPUT_SCHEMA = {
 class AnthropicTranslator(LLMTranslator):
     def __init__(
         self,
-        model: str = "claude-opus-5-5",
-        base_url: str | None = None,
-        api_key: str | None = None,
+        model: str,
+        base_url: str,
+        api_key: str,
         effort: str = "medium",
         **kwargs,
     ):
@@ -38,6 +41,7 @@ class AnthropicTranslator(LLMTranslator):
             urlparse(str(self.client.base_url)).hostname == "api.anthropic.com"
         )
         self.effort = effort
+        logger.info("Translator: %s @ %s", model, self.client.base_url)
 
     def _complete(self, system: str, user: str) -> str:
         try:
@@ -76,5 +80,5 @@ class AnthropicTranslator(LLMTranslator):
         if resp.stop_reason == "refusal":
             raise ValueError(f"model refused: {resp.stop_details}")
         if resp.stop_reason == "max_tokens":
-            raise ValueError("output hit max_tokens; try a smaller --translate-batch")
+            raise ValueError("output hit max_tokens; try a smaller batch size")
         return "".join(b.text for b in resp.content if b.type == "text")

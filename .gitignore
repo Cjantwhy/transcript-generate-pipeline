@@ -27,8 +27,9 @@ generated/
 *.vtt
 *.ass
 
-# Run logs
+# Run logs and GUI state
 logs/
+gui_state.json
 
 # Reminder for human
 TODO.md

@@ -1,70 +1,123 @@
-import logging
-import os
+from urllib.parse import urlparse
 
-from ..dashscope_config import dashscope_compatible_base
-from ..errors import SubtitlerError
+from ..dashscope_config import HOST_HINT, dashscope_compatible_base
+from ..services import Field, Service, missing_setting, registry
 from .base import LLMTranslator, Translator, translate_cues
 
-logger = logging.getLogger(__name__)
-
-# 预设：(base_url 工厂, API key 环境变量, 默认模型)
-OPENAI_COMPAT_PRESETS = {
-    "openai": (lambda: None, "OPENAI_API_KEY", None),
-    "dashscope": (dashscope_compatible_base, "DASHSCOPE_API_KEY", "qwen-plus"),
-}
-PROVIDERS = [*OPENAI_COMPAT_PRESETS, "anthropic"]
+OPENAI_OFFICIAL = "https://api.openai.com/v1"
+ANTHROPIC_OFFICIAL = "https://api.anthropic.com"
+ROLE = "翻译"
 
 
-def get_translator(
-    provider: str,
-    model: str | None = None,
-    base_url: str | None = None,
-    batch_size: int = 40,
+def _dashscope(
+    model: str, api_key: str, api_host: str | None, batch_size: int
 ) -> Translator:
-    override_key = os.environ.get("TRANSLATE_API_KEY") or None
-    if provider == "anthropic":
-        from .anthropic_api import AnthropicTranslator
+    from .openai_compat import OpenAICompatTranslator
 
-        t = AnthropicTranslator(
-            model or "claude-opus-5-5",
-            base_url=base_url,
-            api_key=override_key,
-            batch_size=batch_size,
-        )
-        _describe(
-            provider, t.model, t.client.base_url, override_key, "ANTHROPIC_API_KEY"
-        )
-        return t
-    if provider in OPENAI_COMPAT_PRESETS:
-        from .openai_compat import OpenAICompatTranslator
-
-        preset_url, key_env, preset_model = OPENAI_COMPAT_PRESETS[provider]
-        model = model or preset_model
-        if not model:
-            raise SubtitlerError(
-                f"--translate-model is required for provider '{provider}'"
-            )
-        t = OpenAICompatTranslator(
-            model,
-            base_url=base_url or preset_url(),
-            api_key=override_key,
-            api_key_env=key_env,
-            batch_size=batch_size,
-        )
-        _describe(provider, model, t.client.base_url, override_key, key_env)
-        return t
-    raise ValueError(f"Unknown translation provider: {provider}")
-
-
-def _describe(provider, model, base_url, override_key, key_env):
-    key_src = "TRANSLATE_API_KEY" if override_key else key_env
-    logger.info(
-        "Translator: %s / %s @ %s (key from %s)", provider, model, base_url, key_src
+    return OpenAICompatTranslator(
+        model, dashscope_compatible_base(api_host), api_key, batch_size=batch_size
     )
 
 
+def _openai(
+    model: str, api_key: str | None, base_url: str | None, batch_size: int
+) -> Translator:
+    from .openai_compat import OpenAICompatTranslator
+
+    base_url = base_url or OPENAI_OFFICIAL
+    if not api_key:
+        # Ollama / LM Studio 等本地服务通常不校验 key，但 SDK 要求非空
+        if urlparse(base_url).hostname not in ("localhost", "127.0.0.1"):
+            raise missing_setting(ROLE, "OpenAI 兼容", "API Key")
+        api_key = "local"
+    return OpenAICompatTranslator(model, base_url, api_key, batch_size=batch_size)
+
+
+def _anthropic(
+    model: str, api_key: str, base_url: str | None, batch_size: int
+) -> Translator:
+    from .anthropic_api import AnthropicTranslator
+
+    return AnthropicTranslator(
+        model, base_url or ANTHROPIC_OFFICIAL, api_key, batch_size=batch_size
+    )
+
+
+TRANSLATE_SERVICES = registry(
+    Service(
+        "dashscope",
+        "DashScope",
+        ROLE,
+        _dashscope,
+        "qwen-plus",
+        (
+            Field(
+                "api_key",
+                "API Key",
+                "TRANSLATE_DASHSCOPE_API_KEY",
+                secret=True,
+                required=True,
+            ),
+            Field(
+                "api_host", "API Host", "TRANSLATE_DASHSCOPE_API_HOST", hint=HOST_HINT
+            ),
+        ),
+    ),
+    Service(
+        "openai",
+        "OpenAI 兼容",
+        ROLE,
+        _openai,
+        None,
+        (
+            Field(
+                "api_key",
+                "API Key",
+                "TRANSLATE_OPENAI_API_KEY",
+                secret=True,
+                hint="Base URL 指向 localhost 时可留空",
+            ),
+            Field(
+                "base_url",
+                "Base URL",
+                "TRANSLATE_OPENAI_BASE_URL",
+                hint=f"留空则使用 {OPENAI_OFFICIAL}；如 Ollama http://localhost:11434/v1",
+            ),
+        ),
+    ),
+    Service(
+        "anthropic",
+        "Anthropic 兼容",
+        ROLE,
+        _anthropic,
+        "claude-opus-5-5",
+        (
+            Field(
+                "api_key",
+                "API Key",
+                "TRANSLATE_ANTHROPIC_API_KEY",
+                secret=True,
+                required=True,
+            ),
+            Field(
+                "base_url",
+                "Base URL",
+                "TRANSLATE_ANTHROPIC_BASE_URL",
+                hint=f"留空则使用 {ANTHROPIC_OFFICIAL}；非官方地址不使用结构化输出",
+            ),
+        ),
+    ),
+)
+
+
+def get_translator(
+    name: str, model: str | None = None, batch_size: int = 40
+) -> Translator:
+    return TRANSLATE_SERVICES[name].build(model, batch_size=batch_size)
+
+
 __all__ = [
-    "PROVIDERS",
+    "TRANSLATE_SERVICES",
     "LLMTranslator",
     "Translator",
     "get_translator",

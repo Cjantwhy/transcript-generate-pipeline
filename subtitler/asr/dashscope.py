@@ -1,5 +1,4 @@
 import logging
-import os
 import tempfile
 import time
 from pathlib import Path
@@ -7,7 +6,6 @@ from pathlib import Path
 import httpx
 
 from ..audio import extract_audio
-from ..dashscope_config import dashscope_api_base
 from ..errors import SubtitlerError
 from ..models import Segment, Transcript, Word
 
@@ -17,22 +15,17 @@ logger = logging.getLogger(__name__)
 class DashScopeTranscriber:
     def __init__(
         self,
-        model: str = "fun-asr",
-        api_key: str | None = None,
-        base_url: str | None = None,
+        model: str,
+        api_key: str,
+        base_url: str,
         poll_interval: float = 3.0,
     ):
         self.model = model
-        self.api_key = api_key or os.environ.get("DASHSCOPE_API_KEY")
-        if not self.api_key:
-            raise SubtitlerError(
-                "Set the DASHSCOPE_API_KEY environment variable to use DashScope ASR"
-            )
-        self.base_url = (base_url or dashscope_api_base()).rstrip("/")
+        self.base_url = base_url.rstrip("/")
         self.poll_interval = poll_interval
         self.http = httpx.Client(
             timeout=httpx.Timeout(60.0, write=600.0),
-            headers={"Authorization": f"Bearer {self.api_key}"},
+            headers={"Authorization": f"Bearer {api_key}"},
         )
 
     def transcribe(self, media_path: Path, language: str | None) -> Transcript:

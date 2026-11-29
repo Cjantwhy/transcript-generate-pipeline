@@ -1,7 +1,10 @@
+import logging
 import os
 
 from ..dashscope_config import dashscope_compatible_base
 from .base import LLMTranslator, Translator, translate_cues
+
+logger = logging.getLogger(__name__)
 
 # 预设：(base_url 工厂, API key 环境变量, 默认模型)
 OPENAI_COMPAT_PRESETS = {
@@ -54,7 +57,9 @@ def get_translator(
 
 def _describe(provider, model, base_url, override_key, key_env):
     key_src = "TRANSLATE_API_KEY" if override_key else key_env
-    print(f"Translator: {provider} / {model} @ {base_url} (key from {key_src})")
+    logger.info(
+        "Translator: %s / %s @ %s (key from %s)", provider, model, base_url, key_src
+    )
 
 
 __all__ = [

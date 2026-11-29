@@ -5,6 +5,7 @@
 文档：https://help.aliyun.com/zh/model-studio/fun-asr-recorded-speech-recognition-http-api
 """
 
+import logging
 import os
 import tempfile
 import time
@@ -15,6 +16,8 @@ import httpx
 from ..audio import extract_audio
 from ..dashscope_config import dashscope_api_base
 from ..models import Segment, Transcript, Word
+
+logger = logging.getLogger(__name__)
 
 
 class DashScopeTranscriber:
@@ -40,15 +43,16 @@ class DashScopeTranscriber:
 
     def transcribe(self, media_path: Path, language: str | None) -> Transcript:
         with tempfile.TemporaryDirectory() as tmp:
-            print("\nExtracting audio ...")
+            logger.info("Extracting audio ...")
             audio = extract_audio(media_path, Path(tmp))
-            print(
-                f"Uploading {audio.stat().st_size / 1e6:.1f} MB to DashScope temporary storage ..."
+            logger.info(
+                "Uploading %.1f MB to DashScope temporary storage ...",
+                audio.stat().st_size / 1e6,
             )
             file_url = self._upload(audio)
 
         task_id = self._submit(file_url, language)
-        print(f"Submitted {self.model} task {task_id}, waiting for result ...")
+        logger.info("Submitted %s task %s, waiting for result ...", self.model, task_id)
         result = self._wait(task_id)
         return self._parse(result, language)
 
@@ -97,18 +101,22 @@ class DashScopeTranscriber:
 
     def _wait(self, task_id: str) -> dict:
         started = time.monotonic()
+        last_status = None
         while True:
             r = self.http.get(f"{self.base_url}/tasks/{task_id}")
             _raise_for_status(r, "query task")
             output = r.json()["output"]
             status = output["task_status"]
+            elapsed = time.monotonic() - started
+            logger.debug("Task %s: %s (%.0fs)", task_id, status, elapsed)
+            if status != last_status:
+                logger.info("%s (%.0fs)", status, elapsed)
+                last_status = status
             if status == "SUCCEEDED":
                 break
             if status in ("FAILED", "CANCELED", "UNKNOWN"):
                 raise RuntimeError(f"DashScope task {status}: {output}")
-            print(f"  {status} ({time.monotonic() - started:.0f}s)", end="\r")
             time.sleep(self.poll_interval)
-        print()
 
         item = output["results"][0]
         if item.get("subtask_status") != "SUCCEEDED":

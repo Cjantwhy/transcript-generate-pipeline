@@ -25,5 +25,5 @@ dev = [
 ]
 
 [tool.ruff.lint]
-# 在默认规则（E4/E7/E9/F）之上开启 ERA：禁止注释掉的代码
-extend-select = ["ERA"]
+# 在默认规则（E4/E7/E9/F）之上开启 ERA：禁止注释掉的代码；T20：禁止 print，输出统一走 logging
+extend-select = ["ERA", "T20"]

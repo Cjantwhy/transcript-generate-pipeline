@@ -1,8 +1,11 @@
 import json
+import logging
 from abc import ABC, abstractmethod
 from typing import Protocol
 
 from ..models import Cue
+
+logger = logging.getLogger(__name__)
 
 
 class Translator(Protocol):
@@ -58,7 +61,7 @@ class LLMTranslator(ABC):
                 "items": [{"id": i + 1, "text": t} for i, t in enumerate(batch)],
             }
             results.extend(self._translate_batch(system, payload, len(batch)))
-            print(f"  translated {len(results)}/{len(texts)}")
+            logger.info("Translated %d/%d", len(results), len(texts))
         return results
 
     def _translate_batch(self, system: str, payload: dict, n: int) -> list[str]:
@@ -76,8 +79,11 @@ class LLMTranslator(ABC):
             # json.JSONDecodeError 是 ValueError 的子类
             except (ValueError, KeyError, TypeError) as e:
                 error = e
-                print(
-                    f"  bad translation output (attempt {attempt}/{self.max_attempts}): {e}"
+                logger.warning(
+                    "Bad translation output (attempt %d/%d): %s",
+                    attempt,
+                    self.max_attempts,
+                    e,
                 )
         raise RuntimeError(
             f"Translation failed after {self.max_attempts} attempts: {error}"

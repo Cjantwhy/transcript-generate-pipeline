@@ -98,7 +98,6 @@ def write_srt(
     path: Path,
     language: str | None,
     max_line: int | None = None,
-    echo: bool = True,
 ) -> None:
     cjk = is_cjk(language)
     max_line = max_line or default_max_line(language)
@@ -107,8 +106,6 @@ def write_srt(
             start_ts, end_ts = format_timestamp(cue.start), format_timestamp(cue.end)
             text = wrap(cue.text, max_line, cjk)
             f.write(f"{i}\n{start_ts} --> {end_ts}\n{text}\n\n")
-            if echo:
-                print(f"[{start_ts} --> {end_ts}] {text.replace(chr(10), ' / ')}")
 
 
 _TIME_LINE = re.compile(r"(\S+)\s*-->\s*(\S+)")

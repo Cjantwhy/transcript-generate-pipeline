@@ -79,6 +79,10 @@ uv run main.py "https://www.youtube.com/watch?v=xxxx" -t zh --translator anthrop
 uv run main.py video.mkv -t zh --translator openai --translate-base-url http://localhost:11434/v1 --translate-model qwen3:8b
 ```
 
+## Logs
+
+Progress is printed to the console, and each run also writes a more detailed log (including debug messages and full tracebacks) to `logs/<YYYYmmdd-HHMMSS>.log` in the project root. Only the 20 most recent runs are kept. When something goes wrong unexpectedly, the console shows a one-line error with the path of that run's log file.
+
 ## ffmpeg
 
 Install [ffmpeg](https://ffmpeg.org/) if you want HD downloads, since the separate video and audio streams need to be merged:

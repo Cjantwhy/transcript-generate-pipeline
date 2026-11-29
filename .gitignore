@@ -27,5 +27,8 @@ generated/
 *.vtt
 *.ass
 
+# Run logs
+logs/
+
 # Reminder for human
 TODO.md

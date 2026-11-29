@@ -8,7 +8,10 @@
 - DASHSCOPE_WORKSPACE_ID（+ 可选 DASHSCOPE_REGION，默认 cn-beijing）
 """
 
+import logging
 import os
+
+logger = logging.getLogger(__name__)
 
 LEGACY_HOST = "dashscope.aliyuncs.com"
 _warned = False
@@ -24,9 +27,10 @@ def dashscope_host() -> str:
         region = os.environ.get("DASHSCOPE_REGION", "cn-beijing").strip()
         return f"{workspace}.{region}.maas.aliyuncs.com"
     if not _warned:
-        print(
-            "Warning: DASHSCOPE_API_HOST / DASHSCOPE_WORKSPACE_ID not set, "
-            f"falling back to the legacy domain {LEGACY_HOST}"
+        logger.warning(
+            "DASHSCOPE_API_HOST / DASHSCOPE_WORKSPACE_ID not set, "
+            "falling back to the legacy domain %s",
+            LEGACY_HOST,
         )
         _warned = True
     return LEGACY_HOST

@@ -1,4 +1,5 @@
 import argparse
+import logging
 import os
 import shutil
 import sys
@@ -9,14 +10,18 @@ from dotenv import load_dotenv
 load_dotenv(Path(__file__).with_name(".env"))
 
 from subtitler.asr import DEFAULT_MODELS, get_transcriber
+from subtitler.log import setup_logging
 from subtitler.srt import (
     build_cues,
     default_max_line,
+    format_timestamp,
     guess_language,
     read_srt,
     write_srt,
 )
 from subtitler.translate import PROVIDERS, get_translator, translate_cues
+
+logger = logging.getLogger("subtitler.cli")
 
 
 def parse_args():
@@ -156,8 +161,8 @@ def obtain_media(args) -> Path:
     output_dir = Path(args.output_dir).expanduser().resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
     if shutil.which("ffmpeg") is None:
-        print(
-            "Warning: ffmpeg not found; HD video and audio may fail to merge. "
+        logger.warning(
+            "ffmpeg not found; HD video and audio may fail to merge. "
             "Mac: brew install ffmpeg; Windows: winget install ffmpeg"
         )
     try:
@@ -169,9 +174,9 @@ def obtain_media(args) -> Path:
             args.cookies_from_browser,
         )
     except yt_dlp.utils.DownloadError as e:
-        print(f"Download failed: {e}")
+        logger.error("Download failed: %s", e)
         sys.exit(1)
-    print(f"\nVideo saved: {video_path}")
+    logger.info("Video saved: %s", video_path)
     return video_path
 
 
@@ -191,15 +196,24 @@ def transcribe(media_path: Path, args):
     def collect():
         for cue in build_cues(segments, max_chars=max_line * 2):
             cues.append(cue)
+            logger.info(
+                "[%s --> %s] %s",
+                format_timestamp(cue.start),
+                format_timestamp(cue.end),
+                cue.text,
+            )
             yield cue
 
     write_srt(collect(), srt_path, language, args.max_line)
-    print(f"\nSubtitles saved: {srt_path}")
+    logger.info("Subtitles saved: %s", srt_path)
     return cues, language, srt_path
 
 
 def main():
     args = parse_args()
+    log_file = setup_logging()
+    logger.debug("argv: %s", sys.argv)
+    logger.debug("Log file: %s", log_file)
 
     # 构造翻译器放在最前面，API key 缺失等配置错误不必等转写完才发现
     translator = None
@@ -212,13 +226,13 @@ def main():
                 args.translate_batch,
             )
         except (RuntimeError, ValueError) as e:
-            print(f"Translation setup failed: {e}")
+            logger.error("Translation setup failed: %s", e)
             sys.exit(1)
 
     source = Path(args.source).expanduser()
     if source.suffix.lower() == ".srt" and source.is_file():
         if not translator:
-            print("Input is an .srt file; pass -t LANG to translate it.")
+            logger.error("Input is an .srt file; pass -t LANG to translate it.")
             sys.exit(1)
         srt_path = source.resolve()
         cues = read_srt(srt_path)
@@ -228,17 +242,20 @@ def main():
         cues, language, srt_path = transcribe(media_path, args)
 
     if translator:
-        print(
-            f"\nTranslating {len(cues)} cues into {args.translate} with {args.translator} ..."
+        logger.info(
+            "Translating %d cues into %s with %s ...",
+            len(cues),
+            args.translate,
+            args.translator,
         )
         translated = translate_cues(cues, translator, args.translate, language)
         out = srt_path.with_name(
             f"{srt_path.stem}.{args.translate.replace(' ', '_')}.srt"
         )
-        write_srt(translated, out, args.translate, args.max_line, echo=False)
-        print(f"Translated subtitles saved: {out}")
+        write_srt(translated, out, args.translate, args.max_line)
+        logger.info("Translated subtitles saved: %s", out)
 
-    print("Open the video in VLC to load the same-named subtitles automatically.")
+    logger.info("Open the video in VLC to load the same-named subtitles automatically.")
 
 
 if __name__ == "__main__":

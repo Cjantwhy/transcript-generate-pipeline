@@ -15,7 +15,6 @@ from subtitler.log import setup_logging
 from subtitler.srt import (
     build_cues,
     default_max_line,
-    format_timestamp,
     guess_language,
     read_srt,
     write_srt,
@@ -191,20 +190,8 @@ def transcribe(media_path: Path, args):
 
     max_line = args.max_line or default_max_line(language)
     srt_path = media_path.with_suffix(".srt")
-    cues = []
-
-    def collect():
-        for cue in build_cues(segments, max_chars=max_line * 2):
-            cues.append(cue)
-            logger.info(
-                "[%s --> %s] %s",
-                format_timestamp(cue.start),
-                format_timestamp(cue.end),
-                cue.text,
-            )
-            yield cue
-
-    write_srt(collect(), srt_path, language, args.max_line)
+    cues = list(build_cues(segments, max_chars=max_line * 2))
+    write_srt(cues, srt_path, language, args.max_line)
     logger.info("Subtitles saved: %s", srt_path)
     return cues, language, srt_path
 
